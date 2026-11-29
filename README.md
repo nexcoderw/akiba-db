@@ -515,3 +515,16 @@ command. Its result must be reviewed; absence of a connection error is not an is
 Review migration status/checksums and schema drift before any deploy; inspect custom SQL separately.
 Demonstrate backup/PITR access, a synthetic restore rehearsal, restricted backup access, named incident
 ownership and forward-recovery procedures. Provider backup availability alone is not restore evidence.
+
+## Platform subscriptions
+
+The platform subscription migration adds a versioned plan catalog, a seeded feature directory,
+organization subscription assignments, and append-only audit records. Published versions and
+their feature links are immutable. Assignments reference only published versions. The API selects
+the most recent effective assignment and evaluates expiry and organization status. These schema
+constraints supplement API authorization and do not establish database-enforced tenant isolation.
+
+Run the development status and migration review commands before approving the new SQL. Inspect
+the custom triggers and revocations alongside the generated schema diff. Verify draft edits,
+published-version immutability, published-only assignments and tenant-scoped effective access
+on the existing development branch before preparing the protected production rollout.

@@ -17,7 +17,12 @@ describe('organization schema contract', () => {
 		expect(model).toContain('@@index([status, createdAt(sort: Desc), id]');
 		expect(model).toMatch(/memberships\s+OrganizationMembership\[\]/u);
 		expect(model).toMatch(/roles\s+OrganizationRole\[\]/u);
-		expect(model).not.toMatch(/organizationId|userId|platformStaffId|subscription|Json|@relation/u);
+		const subscriptionBackReference =
+			/^[ \t]*subscriptionAssignments[ \t]+OrganizationSubscriptionAssignment\[\][ \t]*$/mu;
+		expect(model).toMatch(subscriptionBackReference);
+		expect(model?.replace(subscriptionBackReference, '')).not.toMatch(
+			/organizationId|userId|platformStaffId|subscription|Json|@relation/u,
+		);
 		expect(model).not.toMatch(/name[^\n]*@unique/u);
 	});
 
