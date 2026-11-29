@@ -46,7 +46,7 @@ describe('public package exports', () => {
 		});
 	});
 
-	it('exports only the retained foundation model names through Prisma', () => {
+	it('exports only the supported model names through Prisma', () => {
 		expect(Object.keys(databasePackage.Prisma.ModelName).sort()).toEqual(
 			[
 				'IdentitySecurityAuditEvent',
@@ -64,6 +64,7 @@ describe('public package exports', () => {
 				'OrganizationOwnerAcceptanceAuditEvent',
 				'OrganizationOwnerInvitationDelivery',
 				'OrganizationOwnershipAuditEvent',
+				'OrganizationSubscriptionAssignment',
 				'PasswordCredential',
 				'PlatformStaff',
 				'PlatformAdminSession',
@@ -80,6 +81,11 @@ describe('public package exports', () => {
 				'PlatformRolePermission',
 				'OrganizationAuditEvent',
 				'PlatformAuthorizationAuditEvent',
+				'PlatformSubscriptionAuditEvent',
+				'PlatformSubscriptionFeature',
+				'PlatformSubscriptionPlan',
+				'PlatformSubscriptionPlanFeature',
+				'PlatformSubscriptionPlanVersion',
 			].sort(),
 		);
 	});
