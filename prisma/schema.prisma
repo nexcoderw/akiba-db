@@ -146,6 +146,7 @@ model Organization {
   ownerEnrollmentChallenges  OrganizationOwnerEnrollmentChallenge[]
   ownerAcceptanceAuditEvents OrganizationOwnerAcceptanceAuditEvent[]
   ownerEmailOtpChallenges    OwnerEmailOtpChallenge[]
+  subscriptionAssignments    OrganizationSubscriptionAssignment[]
 
   @@index([status, createdAt(sort: Desc), id], map: "organizations_status_created_at_id_idx")
   @@map("organizations")
@@ -543,6 +544,7 @@ model PlatformStaff {
   identitySecurityActions            IdentitySecurityAuditEvent[]
   securityNotifications              PlatformSecurityNotification[]
   ownerEnrollment                    PlatformOwnerEnrollment?
+  subscriptionAuditEvents            PlatformSubscriptionAuditEvent[]
 
   @@index([status], map: "platform_staff_status_idx")
   @@map("platform_staff")
@@ -858,4 +860,82 @@ model PlatformAuthorizationAuditEvent {
   @@index([recordedAt, id], map: "platform_authorization_audit_events_recorded_time_idx")
   @@index([correlationId], map: "platform_authorization_audit_events_correlation_idx")
   @@map("platform_authorization_audit_events")
+}
+
+model PlatformSubscriptionFeature {
+  key         String                            @id @db.VarChar(96)
+  name        String                            @db.VarChar(120)
+  description String                            @db.VarChar(320)
+  versions    PlatformSubscriptionPlanFeature[]
+
+  @@map("platform_subscription_features")
+}
+
+model PlatformSubscriptionPlan {
+  id        String                            @id @db.Uuid
+  slug      String                            @unique @db.VarChar(63)
+  createdAt DateTime                          @default(now()) @map("created_at") @db.Timestamptz(6)
+  versions  PlatformSubscriptionPlanVersion[]
+
+  @@map("platform_subscription_plans")
+}
+
+model PlatformSubscriptionPlanVersion {
+  id          String                               @id @db.Uuid
+  planId      String                               @map("plan_id") @db.Uuid
+  version     Int
+  revision    Int                                  @default(1)
+  name        String                               @db.VarChar(120)
+  description String                               @db.VarChar(320)
+  createdAt   DateTime                             @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishedAt DateTime?                            @map("published_at") @db.Timestamptz(6)
+  plan        PlatformSubscriptionPlan             @relation(fields: [planId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  features    PlatformSubscriptionPlanFeature[]
+  assignments OrganizationSubscriptionAssignment[]
+  auditEvents PlatformSubscriptionAuditEvent[]
+
+  @@unique([planId, version], map: "platform_subscription_plan_versions_plan_version_key")
+  @@map("platform_subscription_plan_versions")
+}
+
+model PlatformSubscriptionPlanFeature {
+  planVersionId String                          @map("plan_version_id") @db.Uuid
+  featureKey    String                          @map("feature_key") @db.VarChar(96)
+  planVersion   PlatformSubscriptionPlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  feature       PlatformSubscriptionFeature      @relation(fields: [featureKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([planVersionId, featureKey])
+  @@map("platform_subscription_plan_features")
+}
+
+model OrganizationSubscriptionAssignment {
+  id             String                          @id @db.Uuid
+  organizationId String                          @map("organization_id") @db.Uuid
+  planVersionId  String                          @map("plan_version_id") @db.Uuid
+  effectiveAt    DateTime                        @map("effective_at") @db.Timestamptz(6)
+  expiresAt      DateTime?                       @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime                        @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization   Organization                    @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  planVersion    PlatformSubscriptionPlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  auditEvents    PlatformSubscriptionAuditEvent[]
+
+  @@unique([organizationId, effectiveAt], map: "organization_subscription_assignments_effective_key")
+  @@map("organization_subscription_assignments")
+}
+
+model PlatformSubscriptionAuditEvent {
+  id                   String                              @id @db.Uuid
+  actorPlatformStaffId String                              @map("actor_platform_staff_id") @db.Uuid
+  requestId            String                              @map("request_id") @db.VarChar(80)
+  action               String                              @db.VarChar(32)
+  planVersionId        String?                             @map("plan_version_id") @db.Uuid
+  assignmentId         String?                             @map("assignment_id") @db.Uuid
+  createdAt            DateTime                            @default(now()) @map("created_at") @db.Timestamptz(6)
+  actor                PlatformStaff                       @relation(fields: [actorPlatformStaffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  planVersion          PlatformSubscriptionPlanVersion?    @relation(fields: [planVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assignment           OrganizationSubscriptionAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([planVersionId, createdAt], map: "platform_subscription_audit_events_version_idx")
+  @@index([assignmentId, createdAt], map: "platform_subscription_audit_events_assignment_idx")
+  @@map("platform_subscription_audit_events")
 }
