@@ -528,3 +528,41 @@ Run the development status and migration review commands before approving the ne
 the custom triggers and revocations alongside the generated schema diff. Verify draft edits,
 published-version immutability, published-only assignments and tenant-scoped effective access
 on the existing development branch before preparing the protected production rollout.
+
+### Seed five editable subscription plans
+
+Run the seed manually after the platform subscription migration is applied and a Platform Owner
+is active. Review the five names and slugs in `scripts/seed-subscription-plans.mjs` before running
+it. Confirm the selected Neon branch in the console. The seed uses the same approved endpoint
+checks and direct connection as the migration commands.
+
+Supply the staff UUID of the Platform Owner authorizing the seed. In the selected branch's Neon SQL
+Editor, identify the correct owner privately.
+
+```sql
+SELECT s.id AS platform_staff_id, u.email
+FROM public.platform_staff s
+JOIN public.users u ON u.id = s.user_id
+JOIN public.platform_staff_roles sr ON sr.platform_staff_id = s.id
+JOIN public.platform_roles r ON r.id = sr.platform_role_id
+WHERE s.status = 'active' AND u.status = 'active' AND u.email_verified_at IS NOT NULL
+  AND r.key = 'platform.owner' AND r.is_system;
+```
+
+From the database repository, run the command for the intended target with that staff UUID.
+
+```bash
+printf 'Platform Owner staff UUID: '
+read -r PLATFORM_STAFF_ID
+env -u DATABASE_URL -u DIRECT_DATABASE_URL NODE_ENV=production \
+  node scripts/seed-subscription-plans.mjs production "$PLATFORM_STAFF_ID"
+```
+
+For the approved development branch, use `NODE_ENV=development` and pass `development` as the
+script's first argument. The development command requires the approved development connection pair.
+
+The seed creates version 1 drafts and their audit events in one transaction. It adds no feature
+links or organization assignments. The result lists created and skipped slugs. A rerun skips any
+existing plan slug and preserves edits. If the outcome is uncertain, rerun on the same target and
+check the catalog. In Admin, open **Subscriptions → Plans**, edit a draft to add or remove features,
+then publish it when it is ready. To change features after publication, start a new version.
