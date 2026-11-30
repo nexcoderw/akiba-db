@@ -42,4 +42,24 @@ describe('organization authorization persistence contract', () => {
 		expect(sql).toContain('organization_roles_system_identity_check');
 		expect(sql).toContain('authorization_version > 0');
 	});
+
+	it('keeps branch audit targets within the actor organization', async () => {
+		const source = await schema();
+		const branch = /model OrganizationBranch \{[\s\S]*?\n\}/u.exec(source)?.[0];
+		expect(branch).toContain('@@unique([organizationId, id]');
+		expect(branch).toContain('@@unique([organizationId, code]');
+
+		const sql = await readFile(
+			new URL(
+				'../../prisma/migrations/20261130100000_organization_plan_features/migration.sql',
+				import.meta.url,
+			),
+			'utf8',
+		);
+		expect(sql).toMatch(
+			/FOREIGN KEY\s*\(organization_id, target_branch_id\) REFERENCES public\.organization_branches\(organization_id, id\)/u,
+		);
+		expect(sql).toContain("action IN ('branch_created', 'branch_archived')");
+		expect(sql).toContain('target_branch_id IS NOT NULL');
+	});
 });
