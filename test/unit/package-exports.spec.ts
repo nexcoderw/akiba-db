@@ -58,6 +58,7 @@ describe('public package exports', () => {
 				'OrganizationPermission',
 				'OrganizationRolePermission',
 				'OrganizationAuthorizationAuditEvent',
+				'OrganizationBranch',
 				'OrganizationMembershipRole',
 				'OrganizationOwnerInvitation',
 				'OrganizationOwnerEnrollmentChallenge',
