@@ -146,6 +146,7 @@ model Organization {
   ownerEnrollmentChallenges  OrganizationOwnerEnrollmentChallenge[]
   ownerAcceptanceAuditEvents OrganizationOwnerAcceptanceAuditEvent[]
   ownerEmailOtpChallenges    OwnerEmailOtpChallenge[]
+  teamInvitations            OrganizationTeamInvitation[]
   subscriptionAssignments    OrganizationSubscriptionAssignment[]
   branches                   OrganizationBranch[]
 
@@ -216,6 +217,9 @@ model OrganizationMembership {
   authorizationVersion        Int                                     @default(1) @map("authorization_version")
   authorizationEventsAsActor  OrganizationAuthorizationAuditEvent[]   @relation("organization_authorization_actor")
   authorizationEventsAsTarget OrganizationAuthorizationAuditEvent[]   @relation("organization_authorization_target_membership")
+  teamInvitationsIssued       OrganizationTeamInvitation[]            @relation("team_invitation_issuer")
+  teamInvitationsAccepted     OrganizationTeamInvitation[]            @relation("team_invitation_acceptor")
+  teamInvitationsRevoked      OrganizationTeamInvitation[]            @relation("team_invitation_revoker")
   ownerAcceptanceAuditEvents  OrganizationOwnerAcceptanceAuditEvent[]
   sessions                    OwnerSession[]
   ownerEmailOtpChallenges     OwnerEmailOtpChallenge[]
@@ -244,6 +248,7 @@ model OrganizationRole {
   createdAt            DateTime                              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime                              @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization         Organization                          @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_roles_organization_fkey")
+  teamInvitations      OrganizationTeamInvitation[]
   memberships          OrganizationMembershipRole[]
   permissions          OrganizationRolePermission[]
   authorizationEvents  OrganizationAuthorizationAuditEvent[]
@@ -317,6 +322,35 @@ model OrganizationAuthorizationAuditEvent {
   @@index([organizationId, occurredAt(sort: Desc), id], map: "organization_authorization_audit_org_time_idx")
   @@index([organizationId, actorMembershipId, occurredAt(sort: Desc), id], map: "organization_authorization_audit_org_actor_time_idx")
   @@map("organization_authorization_audit_events")
+}
+
+/// Tenant-scoped email invitations. SQL enforces one outstanding invite per address.
+model OrganizationTeamInvitation {
+  id                     String                 @id(map: "organization_team_invitations_pkey") @db.Uuid
+  organizationId         String                 @map("organization_id") @db.Uuid
+  roleId                 String                 @map("role_id") @db.Uuid
+  roleVersion            Int                    @map("role_version")
+  invitedByMembershipId  String                 @map("invited_by_membership_id") @db.Uuid
+  acceptedMembershipId   String?                @map("accepted_membership_id") @db.Uuid
+  revokedByMembershipId  String?                @map("revoked_by_membership_id") @db.Uuid
+  email                  String                 @db.Citext
+  displayName            String                 @map("display_name") @db.VarChar(160)
+  portalOrigin           String                 @map("portal_origin") @db.VarChar(255)
+  tokenDigest            String                 @unique(map: "organization_team_invites_digest_key") @map("token_digest") @db.VarChar(64)
+  status                 String                 @db.VarChar(24)
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt              DateTime               @map("expires_at") @db.Timestamptz(6)
+  acceptedAt             DateTime?              @map("accepted_at") @db.Timestamptz(6)
+  revokedAt              DateTime?              @map("revoked_at") @db.Timestamptz(6)
+  organization           Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_org_fk")
+  role                   OrganizationRole       @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_role_fk")
+  issuedBy               OrganizationMembership @relation("team_invitation_issuer", fields: [organizationId, invitedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_issuer_fk")
+  acceptedMembership     OrganizationMembership? @relation("team_invitation_acceptor", fields: [organizationId, acceptedMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_acceptor_fk")
+  revokedBy              OrganizationMembership? @relation("team_invitation_revoker", fields: [organizationId, revokedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_revoker_fk")
+
+  @@index([organizationId, id], map: "organization_team_invites_org_id_idx")
+  @@index([organizationId, createdAt(sort: Desc)], map: "organization_team_invites_org_created_idx")
+  @@map("organization_team_invitations")
 }
 
 /// A platform-authorized offer to begin owner onboarding. This record grants no membership,
