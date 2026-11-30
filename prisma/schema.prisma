@@ -147,9 +147,27 @@ model Organization {
   ownerAcceptanceAuditEvents OrganizationOwnerAcceptanceAuditEvent[]
   ownerEmailOtpChallenges    OwnerEmailOtpChallenge[]
   subscriptionAssignments    OrganizationSubscriptionAssignment[]
+  branches                   OrganizationBranch[]
 
   @@index([status, createdAt(sort: Desc), id], map: "organizations_status_created_at_id_idx")
   @@map("organizations")
+}
+
+/// A tenant-owned directory entry with a stable code and retained archive history.
+model OrganizationBranch {
+  id                   String                                @id(map: "organization_branches_pkey") @default(uuid()) @db.Uuid
+  organizationId       String                                @map("organization_id") @db.Uuid
+  name                 String                                @db.VarChar(120)
+  code                 String                                @db.VarChar(48)
+  archivedAt           DateTime?                             @map("archived_at") @db.Timestamptz(6)
+  createdAt            DateTime                              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization         Organization                          @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_branches_organization_fkey")
+  authorizationEvents  OrganizationAuthorizationAuditEvent[]
+
+  @@unique([organizationId, id], map: "organization_branches_org_id_key")
+  @@unique([organizationId, code], map: "organization_branches_org_code_key")
+  @@map("organization_branches")
 }
 
 /// Global login identity. An account has no platform privileges without an active PlatformStaff
@@ -286,12 +304,14 @@ model OrganizationAuthorizationAuditEvent {
   actorUserId        String                  @map("actor_user_id") @db.Uuid
   targetMembershipId String?                 @map("target_membership_id") @db.Uuid
   targetRoleId       String?                 @map("target_role_id") @db.Uuid
+  targetBranchId     String?                 @map("target_branch_id") @db.Uuid
   action             String                  @db.VarChar(40)
   requestId          String                  @map("request_id") @db.VarChar(80)
   occurredAt         DateTime                @default(now()) @map("occurred_at") @db.Timestamptz(6)
   actorMembership    OrganizationMembership  @relation("organization_authorization_actor", fields: [organizationId, actorMembershipId, actorUserId], references: [organizationId, id, userId], onDelete: Restrict, onUpdate: Restrict, map: "organization_authorization_audit_actor_fkey")
   targetMembership   OrganizationMembership? @relation("organization_authorization_target_membership", fields: [organizationId, targetMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_authorization_audit_target_membership_fkey")
   targetRole         OrganizationRole?       @relation(fields: [organizationId, targetRoleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_authorization_audit_target_role_fkey")
+  targetBranch       OrganizationBranch?     @relation(fields: [organizationId, targetBranchId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_authorization_audit_target_branch_fkey")
   actorUser          User                    @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_authorization_audit_actor_user_fkey")
 
   @@index([organizationId, occurredAt(sort: Desc), id], map: "organization_authorization_audit_org_time_idx")
