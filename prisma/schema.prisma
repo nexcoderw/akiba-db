@@ -147,6 +147,7 @@ model Organization {
   ownerAcceptanceAuditEvents OrganizationOwnerAcceptanceAuditEvent[]
   ownerEmailOtpChallenges    OwnerEmailOtpChallenge[]
   teamInvitations            OrganizationTeamInvitation[]
+  employees                  OrganizationEmployee[]
   subscriptionAssignments    OrganizationSubscriptionAssignment[]
   branches                   OrganizationBranch[]
 
@@ -339,6 +340,20 @@ model TeamPhotoCleanup {
 }
 
 /// Tenant-scoped email invitations. SQL enforces one outstanding invite per address.
+model OrganizationEmployee {
+  id             String       @id(map: "organization_employees_pkey") @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  email          String       @db.Citext
+  displayName    String       @map("display_name") @db.VarChar(160)
+  phoneNumber    String?      @map("phone_number") @db.VarChar(16)
+  version        Int          @default(1)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_employees_organization_fkey")
+
+  @@unique([organizationId, email], map: "organization_employees_organization_email_key")
+  @@index([organizationId, id], map: "organization_employees_organization_id_idx")
+  @@map("organization_employees")
+}
+
 model OrganizationTeamInvitation {
   id                    String                  @id(map: "organization_team_invitations_pkey") @db.Uuid
   organizationId        String                  @map("organization_id") @db.Uuid

@@ -31,7 +31,11 @@ export class TenantTransactionService {
 	async run<TResult>(
 		context: TenantContext,
 		operation: TenantTransactionCallback<TResult>,
-		options?: Readonly<{ maxWait: number; timeout: number }>,
+		options?: Readonly<{
+			maxWait: number;
+			timeout: number;
+			isolationLevel?: Prisma.TransactionIsolationLevel;
+		}>,
 	): Promise<TResult> {
 		if (this.execution.getStore() === true) {
 			throw new Error('Nested tenant transactions are not supported.');
