@@ -32,8 +32,11 @@ describe('organization membership schema contract', () => {
 		}
 		const otpRelation = /^[ \t]*ownerEmailOtpChallenges[ \t]+OwnerEmailOtpChallenge\[\][ \t]*$/mu;
 		expect(membership).toMatch(otpRelation);
+		expect(membership).toMatch(
+			/displayName\s+String\?\s+@map\("display_name"\)\s+@db\.VarChar\(160\)/u,
+		);
 		const fields = membership?.replace(otpRelation, '');
-		expect(fields).not.toMatch(/email|password|displayName|platformStaff/iu);
+		expect(fields).not.toMatch(/email|password|platformStaff/iu);
 	});
 
 	it('keeps organization roles tenant-owned and reserves owner through reviewed SQL checks', async () => {
