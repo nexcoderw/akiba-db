@@ -156,15 +156,15 @@ model Organization {
 
 /// A tenant-owned directory entry with a stable code and retained archive history.
 model OrganizationBranch {
-  id                   String                                @id(map: "organization_branches_pkey") @default(uuid()) @db.Uuid
-  organizationId       String                                @map("organization_id") @db.Uuid
-  name                 String                                @db.VarChar(120)
-  code                 String                                @db.VarChar(48)
-  archivedAt           DateTime?                             @map("archived_at") @db.Timestamptz(6)
-  createdAt            DateTime                              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime                              @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organization         Organization                          @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_branches_organization_fkey")
-  authorizationEvents  OrganizationAuthorizationAuditEvent[]
+  id                  String                                @id(map: "organization_branches_pkey") @default(uuid()) @db.Uuid
+  organizationId      String                                @map("organization_id") @db.Uuid
+  name                String                                @db.VarChar(120)
+  code                String                                @db.VarChar(48)
+  archivedAt          DateTime?                             @map("archived_at") @db.Timestamptz(6)
+  createdAt           DateTime                              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization        Organization                          @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_branches_organization_fkey")
+  authorizationEvents OrganizationAuthorizationAuditEvent[]
 
   @@unique([organizationId, id], map: "organization_branches_org_id_key")
   @@unique([organizationId, code], map: "organization_branches_org_code_key")
@@ -211,6 +211,8 @@ model OrganizationMembership {
   activatedAt                 DateTime?                               @map("activated_at") @db.Timestamptz(6)
   suspendedAt                 DateTime?                               @map("suspended_at") @db.Timestamptz(6)
   revokedAt                   DateTime?                               @map("revoked_at") @db.Timestamptz(6)
+  phoneNumber                 String?                                 @map("phone_number") @db.VarChar(16)
+  photoPublicId               String?                                 @unique(map: "organization_memberships_photo_public_id_key") @map("photo_public_id") @db.VarChar(80)
   organization                Organization                            @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_memberships_organization_fkey")
   user                        User                                    @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_memberships_user_fkey")
   roles                       OrganizationMembershipRole[]
@@ -324,29 +326,40 @@ model OrganizationAuthorizationAuditEvent {
   @@map("organization_authorization_audit_events")
 }
 
+/// Durable cleanup for detached or interrupted team profile photo uploads.
+model TeamPhotoCleanup {
+  publicId       String   @id(map: "team_photo_cleanup_pkey") @map("public_id") @db.VarChar(80)
+  organizationId String   @map("organization_id") @db.Uuid
+  availableAt    DateTime @default(now()) @map("available_at") @db.Timestamptz(6)
+  attempts       Int      @default(0)
+
+  @@index([availableAt, publicId], map: "team_photo_cleanup_available_idx")
+  @@map("team_photo_cleanup")
+}
+
 /// Tenant-scoped email invitations. SQL enforces one outstanding invite per address.
 model OrganizationTeamInvitation {
-  id                     String                 @id(map: "organization_team_invitations_pkey") @db.Uuid
-  organizationId         String                 @map("organization_id") @db.Uuid
-  roleId                 String                 @map("role_id") @db.Uuid
-  roleVersion            Int                    @map("role_version")
-  invitedByMembershipId  String                 @map("invited_by_membership_id") @db.Uuid
-  acceptedMembershipId   String?                @map("accepted_membership_id") @db.Uuid
-  revokedByMembershipId  String?                @map("revoked_by_membership_id") @db.Uuid
-  email                  String                 @db.Citext
-  displayName            String                 @map("display_name") @db.VarChar(160)
-  portalOrigin           String                 @map("portal_origin") @db.VarChar(255)
-  tokenDigest            String                 @unique(map: "organization_team_invites_digest_key") @map("token_digest") @db.VarChar(64)
-  status                 String                 @db.VarChar(24)
-  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  expiresAt              DateTime               @map("expires_at") @db.Timestamptz(6)
-  acceptedAt             DateTime?              @map("accepted_at") @db.Timestamptz(6)
-  revokedAt              DateTime?              @map("revoked_at") @db.Timestamptz(6)
-  organization           Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_org_fk")
-  role                   OrganizationRole       @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_role_fk")
-  issuedBy               OrganizationMembership @relation("team_invitation_issuer", fields: [organizationId, invitedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_issuer_fk")
-  acceptedMembership     OrganizationMembership? @relation("team_invitation_acceptor", fields: [organizationId, acceptedMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_acceptor_fk")
-  revokedBy              OrganizationMembership? @relation("team_invitation_revoker", fields: [organizationId, revokedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_revoker_fk")
+  id                    String                  @id(map: "organization_team_invitations_pkey") @db.Uuid
+  organizationId        String                  @map("organization_id") @db.Uuid
+  roleId                String                  @map("role_id") @db.Uuid
+  roleVersion           Int                     @map("role_version")
+  invitedByMembershipId String                  @map("invited_by_membership_id") @db.Uuid
+  acceptedMembershipId  String?                 @map("accepted_membership_id") @db.Uuid
+  revokedByMembershipId String?                 @map("revoked_by_membership_id") @db.Uuid
+  email                 String                  @db.Citext
+  displayName           String                  @map("display_name") @db.VarChar(160)
+  portalOrigin          String                  @map("portal_origin") @db.VarChar(255)
+  tokenDigest           String                  @unique(map: "organization_team_invites_digest_key") @map("token_digest") @db.VarChar(64)
+  status                String                  @db.VarChar(24)
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt             DateTime                @map("expires_at") @db.Timestamptz(6)
+  acceptedAt            DateTime?               @map("accepted_at") @db.Timestamptz(6)
+  revokedAt             DateTime?               @map("revoked_at") @db.Timestamptz(6)
+  organization          Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_org_fk")
+  role                  OrganizationRole        @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_role_fk")
+  issuedBy              OrganizationMembership  @relation("team_invitation_issuer", fields: [organizationId, invitedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_issuer_fk")
+  acceptedMembership    OrganizationMembership? @relation("team_invitation_acceptor", fields: [organizationId, acceptedMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_acceptor_fk")
+  revokedBy             OrganizationMembership? @relation("team_invitation_revoker", fields: [organizationId, revokedByMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "organization_team_invites_revoker_fk")
 
   @@index([organizationId, id], map: "organization_team_invites_org_id_idx")
   @@index([organizationId, createdAt(sort: Desc)], map: "organization_team_invites_org_created_idx")
@@ -956,21 +969,21 @@ model PlatformSubscriptionPlanFeature {
   planVersionId String                          @map("plan_version_id") @db.Uuid
   featureKey    String                          @map("feature_key") @db.VarChar(96)
   planVersion   PlatformSubscriptionPlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  feature       PlatformSubscriptionFeature      @relation(fields: [featureKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
+  feature       PlatformSubscriptionFeature     @relation(fields: [featureKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
 
   @@id([planVersionId, featureKey])
   @@map("platform_subscription_plan_features")
 }
 
 model OrganizationSubscriptionAssignment {
-  id             String                          @id @db.Uuid
-  organizationId String                          @map("organization_id") @db.Uuid
-  planVersionId  String                          @map("plan_version_id") @db.Uuid
-  effectiveAt    DateTime                        @map("effective_at") @db.Timestamptz(6)
-  expiresAt      DateTime?                       @map("expires_at") @db.Timestamptz(6)
-  createdAt      DateTime                        @default(now()) @map("created_at") @db.Timestamptz(6)
-  organization   Organization                    @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  planVersion    PlatformSubscriptionPlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id             String                           @id @db.Uuid
+  organizationId String                           @map("organization_id") @db.Uuid
+  planVersionId  String                           @map("plan_version_id") @db.Uuid
+  effectiveAt    DateTime                         @map("effective_at") @db.Timestamptz(6)
+  expiresAt      DateTime?                        @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime                         @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization   Organization                     @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  planVersion    PlatformSubscriptionPlanVersion  @relation(fields: [planVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   auditEvents    PlatformSubscriptionAuditEvent[]
 
   @@unique([organizationId, effectiveAt], map: "organization_subscription_assignments_effective_key")
