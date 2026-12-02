@@ -212,6 +212,7 @@ model OrganizationMembership {
   suspendedAt                 DateTime?                               @map("suspended_at") @db.Timestamptz(6)
   revokedAt                   DateTime?                               @map("revoked_at") @db.Timestamptz(6)
   phoneNumber                 String?                                 @map("phone_number") @db.VarChar(16)
+  displayName                 String?                                 @map("display_name") @db.VarChar(160)
   photoPublicId               String?                                 @unique(map: "organization_memberships_photo_public_id_key") @map("photo_public_id") @db.VarChar(80)
   organization                Organization                            @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_memberships_organization_fkey")
   user                        User                                    @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_memberships_user_fkey")
@@ -348,6 +349,7 @@ model OrganizationTeamInvitation {
   revokedByMembershipId String?                 @map("revoked_by_membership_id") @db.Uuid
   email                 String                  @db.Citext
   displayName           String                  @map("display_name") @db.VarChar(160)
+  phoneNumber           String?                 @map("phone_number") @db.VarChar(16)
   portalOrigin          String                  @map("portal_origin") @db.VarChar(255)
   tokenDigest           String                  @unique(map: "organization_team_invites_digest_key") @map("token_digest") @db.VarChar(64)
   status                String                  @db.VarChar(24)
