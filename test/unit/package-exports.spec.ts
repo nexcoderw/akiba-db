@@ -60,6 +60,8 @@ describe('public package exports', () => {
 				'OrganizationAuthorizationAuditEvent',
 				'OrganizationBranch',
 				'OrganizationEmployee',
+				'OrganizationCatalogItem',
+				'OrganizationBusinessAuditEvent',
 				'OrganizationTeamInvitation',
 				'TeamPhotoCleanup',
 				'OrganizationMembershipRole',
