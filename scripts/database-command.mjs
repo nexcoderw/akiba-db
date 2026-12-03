@@ -1,12 +1,16 @@
 import { spawnSync } from 'node:child_process';
 
-import { loadNeonEnvironment, repositoryRoot } from './neon-environment.mjs';
+import {
+	loadNeonEnvironment,
+	neonCommandErrorMessage,
+	repositoryRoot,
+} from './neon-environment.mjs';
 
 const [selected, action, ...extra] = process.argv.slice(2);
 
 if (
 	!['development', 'production'].includes(selected ?? '') ||
-	!['status', 'diff', 'review', 'check', 'deploy'].includes(action ?? '') ||
+	!['preflight', 'status', 'diff', 'review', 'check', 'deploy'].includes(action ?? '') ||
 	extra.length ||
 	(selected === 'production' && ['diff', 'review'].includes(action ?? ''))
 ) {
@@ -16,6 +20,10 @@ if (
 
 try {
 	const config = loadNeonEnvironment(/** @type {'development' | 'production'} */ (selected));
+	if (action === 'preflight') {
+		console.log(`Connection settings match the approved ${config.selected} Neon endpoint.`);
+		process.exit(0);
+	}
 	const environment = {
 		...process.env,
 		NODE_ENV: config.selected,
@@ -51,6 +59,6 @@ try {
 	}
 	process.exit(run(['migrate', action ?? 'status']));
 } catch (error) {
-	console.error(error instanceof Error ? error.message : 'Database environment validation failed.');
+	console.error(neonCommandErrorMessage(error));
 	process.exit(1);
 }

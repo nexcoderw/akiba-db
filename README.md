@@ -137,6 +137,20 @@ pair without any physical file. Injected production credentials take precedence;
 mixed identities fail. No connection URL fallback exists. The runtime library loads no dotenv files;
 `akiba-api` must load its selected environment and validate before accepting traffic.
 
+Run the development preflight to validate the URL pair before Prisma starts or connects:
+
+```bash
+env -u NODE_ENV -u DATABASE_URL -u DIRECT_DATABASE_URL npm run migration:preflight
+```
+
+This invocation isolates `.env.local` from stale shell exports. Host mismatches identify the
+variable, expected hostname, actual hostname when available, and configuration source. The pooled
+hostname adds `-pooler` to the first label of the approved direct hostname. Comparison ignores DNS
+letter case and requires the full approved hostname for each URL. If either URL points to production,
+get the pooled and direct URLs for the existing approved development branch in Neon. Keep the API's
+development `DATABASE_URL` on that same development pooled host. Change the approved registry only
+after a replacement endpoint has been verified and explicitly authorized.
+
 ## Offline validation and client generation
 
 No credentials, environment file, fabricated URL or live database is required:

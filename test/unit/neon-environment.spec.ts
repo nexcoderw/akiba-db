@@ -113,6 +113,75 @@ describe('Neon branch selection', () => {
 		},
 	);
 
+	it('accepts DNS case differences and explicit standard ports', () => {
+		const local = neonEnvironment();
+		const direct = approvedTargets.development.directHost;
+		const pooled = direct.replace('.', '-pooler.');
+		const environment = {
+			...local,
+			DATABASE_URL: local.DATABASE_URL?.replace(pooled, `${pooled.toUpperCase()}:5432`),
+			DIRECT_DATABASE_URL: local.DIRECT_DATABASE_URL?.replace(
+				direct,
+				`${direct.toUpperCase()}:5432`,
+			),
+		};
+		expect(validateNeonEnvironment('development', environment, approvedTargets)).toMatchObject({
+			databaseUrl: environment.DATABASE_URL,
+			directDatabaseUrl: environment.DIRECT_DATABASE_URL,
+		});
+	});
+
+	it('identifies both variables when pooled and direct URLs are swapped', () => {
+		const local = neonEnvironment();
+		const direct = approvedTargets.development.directHost;
+		const pooled = direct.replace('.', '-pooler.');
+		const validate = () =>
+			validateNeonEnvironment(
+				'development',
+				{
+					...local,
+					DATABASE_URL: local.DIRECT_DATABASE_URL,
+					DIRECT_DATABASE_URL: local.DATABASE_URL,
+				},
+				approvedTargets,
+			);
+		expect(validate).toThrow(
+			`DATABASE_URL: expected development pooled host ${pooled}; got ${direct}.`,
+		);
+		expect(validate).toThrow(
+			`DIRECT_DATABASE_URL: expected development direct host ${direct}; got ${pooled}.`,
+		);
+	});
+
+	const incorrectDirectHosts = [
+		'ep-another-branch.us-east-2.aws.neon.tech',
+		`${approvedTargets.development.directHost}.`,
+	];
+	it.each(incorrectDirectHosts)('rejects an unapproved direct hostname %s', (hostname) => {
+		const local = neonEnvironment();
+		const direct = approvedTargets.development.directHost;
+		expect(() =>
+			validateNeonEnvironment(
+				'development',
+				{ ...local, DIRECT_DATABASE_URL: local.DIRECT_DATABASE_URL?.replace(direct, hostname) },
+				approvedTargets,
+			),
+		).toThrow(`DIRECT_DATABASE_URL: expected development direct host ${direct}; got ${hostname}.`);
+	});
+
+	it.each(['DATABASE_URL', 'DIRECT_DATABASE_URL'] as const)(
+		'identifies malformed %s without printing its value',
+		(key) => {
+			expect(() =>
+				validateNeonEnvironment(
+					'development',
+					{ ...neonEnvironment(), [key]: 'malformed-synthetic-password' },
+					approvedTargets,
+				),
+			).toThrow(new NeonEnvironmentError(`${key} must be a valid PostgreSQL URL.`));
+		},
+	);
+
 	it('requires distinct approved endpoints and fails closed until provisioned', () => {
 		expect(() =>
 			parseApprovedTargets({
@@ -198,6 +267,18 @@ describe('Neon branch selection', () => {
 					approvedTargets,
 				),
 			).toThrow('conflict');
+			const localHost = approvedTargets.development.directHost;
+			const shellHost = approvedTargets.production.directHost;
+			expect(() =>
+				loadNeonEnvironment(
+					'development',
+					{ ...neonEnvironment('production'), NODE_ENV: 'development' },
+					root,
+					approvedTargets,
+				),
+			).toThrow(
+				`DIRECT_DATABASE_URL: expected development host ${localHost}; shell host ${shellHost}; .env.local host ${localHost}.`,
+			);
 			expect(() =>
 				loadNeonEnvironment(
 					'development',
