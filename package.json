@@ -39,6 +39,7 @@
     "prisma:generate": "prisma generate",
     "prisma:format": "prisma format",
     "prisma:validate": "prisma validate",
+    "migration:preflight": "node scripts/database-command.mjs development preflight",
     "migration:status": "node scripts/database-command.mjs development status",
     "migration:deploy": "node scripts/database-command.mjs development deploy",
     "build": "npm run clean && tsc -p tsconfig.build.json",
