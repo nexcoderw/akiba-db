@@ -148,6 +148,7 @@ model Organization {
   ownerEmailOtpChallenges    OwnerEmailOtpChallenge[]
   teamInvitations            OrganizationTeamInvitation[]
   employees                  OrganizationEmployee[]
+  catalogItems               OrganizationCatalogItem[]
   subscriptionAssignments    OrganizationSubscriptionAssignment[]
   branches                   OrganizationBranch[]
 
@@ -220,6 +221,7 @@ model OrganizationMembership {
   roles                       OrganizationMembershipRole[]
   authorizationVersion        Int                                     @default(1) @map("authorization_version")
   authorizationEventsAsActor  OrganizationAuthorizationAuditEvent[]   @relation("organization_authorization_actor")
+  businessEventsAsActor       OrganizationBusinessAuditEvent[]
   authorizationEventsAsTarget OrganizationAuthorizationAuditEvent[]   @relation("organization_authorization_target_membership")
   teamInvitationsIssued       OrganizationTeamInvitation[]            @relation("team_invitation_issuer")
   teamInvitationsAccepted     OrganizationTeamInvitation[]            @relation("team_invitation_acceptor")
@@ -339,7 +341,47 @@ model TeamPhotoCleanup {
   @@map("team_photo_cleanup")
 }
 
-/// Tenant-scoped email invitations. SQL enforces one outstanding invite per address.
+model OrganizationCatalogItem {
+  id             String       @id(map: "organization_catalog_items_pkey") @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String       @db.VarChar(160)
+  kind           String       @db.VarChar(12)
+  sku            String?      @db.VarChar(48)
+  unit           String       @db.VarChar(32)
+  price          Decimal      @db.Decimal(15, 2)
+  currency       String       @db.VarChar(3)
+  version        Int          @default(1)
+  archivedAt     DateTime?    @map("archived_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "organization_catalog_items_org_fkey")
+
+  @@unique([organizationId, sku], map: "organization_catalog_items_org_sku_key")
+  @@index([organizationId, id], map: "organization_catalog_items_org_id_idx")
+  @@index([organizationId, archivedAt, id], map: "organization_catalog_items_active_idx")
+  @@index([organizationId, sku(ops: raw("varchar_pattern_ops"))], map: "organization_catalog_items_sku_prefix_idx")
+  @@map("organization_catalog_items")
+}
+
+model OrganizationBusinessAuditEvent {
+  id                String                 @id(map: "organization_business_audit_events_pkey") @default(uuid()) @db.Uuid
+  organizationId    String                 @map("organization_id") @db.Uuid
+  actorMembershipId String                 @map("actor_membership_id") @db.Uuid
+  actorUserId       String                 @map("actor_user_id") @db.Uuid
+  actorName         String                 @map("actor_name") @db.VarChar(160)
+  action            String                 @db.VarChar(48)
+  resourceId        String                 @map("resource_id") @db.Uuid
+  resourceName      String                 @map("resource_name") @db.VarChar(160)
+  changes           Json
+  requestId         String                 @map("request_id") @db.VarChar(80)
+  occurredAt        DateTime               @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorMembership   OrganizationMembership @relation(fields: [organizationId, actorMembershipId, actorUserId], references: [organizationId, id, userId], onDelete: Restrict, onUpdate: Restrict, map: "organization_business_audit_actor_fkey")
+
+  @@index([organizationId, occurredAt(sort: Desc), id(sort: Desc)], map: "organization_business_audit_org_time_idx")
+  @@index([organizationId, resourceId, occurredAt(sort: Desc), id(sort: Desc)], map: "organization_business_audit_org_resource_idx")
+  @@map("organization_business_audit_events")
+}
+
 model OrganizationEmployee {
   id             String       @id(map: "organization_employees_pkey") @default(uuid()) @db.Uuid
   organizationId String       @map("organization_id") @db.Uuid
@@ -354,6 +396,7 @@ model OrganizationEmployee {
   @@map("organization_employees")
 }
 
+/// Tenant-scoped email invitations. SQL enforces one outstanding invite per address.
 model OrganizationTeamInvitation {
   id                    String                  @id(map: "organization_team_invitations_pkey") @db.Uuid
   organizationId        String                  @map("organization_id") @db.Uuid
