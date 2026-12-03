@@ -9,6 +9,35 @@ export const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 /** @typedef {{directHost: string, database: string, user: string}} ApprovedTarget */
 /** @typedef {Record<DatabaseEnvironment, ApprovedTarget>} ApprovedTargets */
 
+const connectionKeys = /** @type {const} */ (['DATABASE_URL', 'DIRECT_DATABASE_URL']);
+
+/** @param {ApprovedTarget} target */
+function expectedHosts(target) {
+	return {
+		DATABASE_URL: target.directHost.replace('.', '-pooler.'),
+		DIRECT_DATABASE_URL: target.directHost,
+	};
+}
+
+/** @param {string} hostname */
+function displayHostname(hostname) {
+	return /^(?:[A-Za-z0-9.-]{1,253}|\[[A-Fa-f0-9:.]{2,45}\])$/u.test(hostname)
+		? hostname
+		: '(unavailable hostname)';
+}
+
+/** @param {string | undefined} value */
+function connectionHostname(value) {
+	try {
+		const url = new URL(value ?? '');
+		return ['postgres:', 'postgresql:'].includes(url.protocol)
+			? displayHostname(url.hostname)
+			: '(unavailable hostname)';
+	} catch {
+		return '(unavailable hostname)';
+	}
+}
+
 /** Only repository-authored configuration messages may be shown by command error handlers. */
 export class NeonEnvironmentError extends Error {
 	/** @override */
@@ -177,13 +206,31 @@ function parseConnection(value, name) {
 export function validateNeonEnvironment(selected, environment, targets) {
 	if (environment.NODE_ENV !== selected)
 		throw new NeonEnvironmentError(`NODE_ENV must be ${selected} for this command.`);
-	const approved = parseApprovedTargets(targets, selected)[selected];
+	const approvedTargets = parseApprovedTargets(targets, selected);
+	const approved = approvedTargets[selected];
 	const pooled = parseConnection(environment.DATABASE_URL, 'DATABASE_URL');
 	const direct = parseConnection(environment.DIRECT_DATABASE_URL, 'DIRECT_DATABASE_URL');
-	const pooledHost = approved.directHost.replace('.', '-pooler.');
-	if (pooled.url.hostname !== pooledHost || direct.url.hostname !== approved.directHost) {
+	const expected = expectedHosts(approved);
+	const other = selected === 'development' ? 'production' : 'development';
+	const otherTarget = approvedTargets[other];
+	const otherHosts = otherTarget.directHost ? Object.values(expectedHosts(otherTarget)) : [];
+	const connections = { DATABASE_URL: pooled, DIRECT_DATABASE_URL: direct };
+	/** @type {string[]} */
+	const mismatches = [];
+	for (const key of connectionKeys) {
+		const actual = displayHostname(connections[key].url.hostname);
+		// DNS names are case-insensitive. Keep the exact pooled/direct labels and suffix.
+		const normalized = actual.toLowerCase();
+		if (normalized === expected[key]) continue;
+		const role = key === 'DATABASE_URL' ? 'pooled' : 'direct';
+		const otherEndpoint = otherHosts.includes(normalized) ? ` (approved ${other} endpoint)` : '';
+		mismatches.push(
+			`${key}: expected ${selected} ${role} host ${expected[key]}; got ${actual}${otherEndpoint}.`,
+		);
+	}
+	if (mismatches.length) {
 		throw new NeonEnvironmentError(
-			`Connection hosts do not match the approved ${selected} Neon endpoint.`,
+			`Connection hosts do not match the approved ${selected} Neon endpoint. ${mismatches.join(' ')}`,
 		);
 	}
 	if (
@@ -222,19 +269,20 @@ export function loadNeonEnvironment(
 	targets = readApprovedTargets(selected),
 ) {
 	if (environment.NODE_ENV !== undefined && environment.NODE_ENV !== selected) {
-		throw new NeonEnvironmentError(`Refusing ${selected} command under a different NODE_ENV.`);
+		throw new NeonEnvironmentError(
+			`Refusing ${selected} command under a different NODE_ENV in the shell. Set NODE_ENV=${selected}.`,
+		);
 	}
 	if (selected === 'production' && environment.NODE_ENV !== 'production') {
 		throw new NeonEnvironmentError(
 			'Production commands require an explicitly injected NODE_ENV=production.',
 		);
 	}
+	const fileName = selected === 'production' ? '.env.production' : '.env.local';
 	/** @type {Record<string, string>} */
 	let file = {};
 	try {
-		file = parse(
-			readFileSync(`${root}/${selected === 'production' ? '.env.production' : '.env.local'}`),
-		);
+		file = parse(readFileSync(`${root}/${fileName}`));
 	} catch (error) {
 		if (!(
 			typeof error === 'object' &&
@@ -245,27 +293,45 @@ export function loadNeonEnvironment(
 			throw error;
 	}
 	if (file.NODE_ENV !== undefined && file.NODE_ENV !== selected) {
-		throw new NeonEnvironmentError('The selected environment file has a conflicting NODE_ENV.');
-	}
-	const hasInjectedUrl =
-		environment.DATABASE_URL !== undefined || environment.DIRECT_DATABASE_URL !== undefined;
-	if (hasInjectedUrl && (!environment.DATABASE_URL || !environment.DIRECT_DATABASE_URL)) {
 		throw new NeonEnvironmentError(
-			'Inject both connection URLs together; partial credential sources are forbidden.',
+			`${fileName} has a conflicting NODE_ENV. Set NODE_ENV=${selected}.`,
 		);
 	}
-	if (
-		selected === 'development' &&
-		hasInjectedUrl &&
-		['DATABASE_URL', 'DIRECT_DATABASE_URL'].some(
-			(key) => file[key] !== undefined && file[key] !== environment[key],
-		)
-	) {
-		throw new NeonEnvironmentError('Injected development connections conflict with .env.local.');
+	const hasInjectedUrl = connectionKeys.some((key) => environment[key] !== undefined);
+	if (hasInjectedUrl) {
+		const missing = connectionKeys.filter((key) => !environment[key]?.trim());
+		if (missing.length) {
+			throw new NeonEnvironmentError(
+				`Inject both connection URLs together; the shell is missing or has an empty ${missing.join(' and ')}.`,
+			);
+		}
 	}
-	return validateNeonEnvironment(
-		selected,
-		{ ...file, ...environment, NODE_ENV: selected },
-		targets,
-	);
+	if (selected === 'development' && hasInjectedUrl) {
+		const conflicting = connectionKeys.filter(
+			(key) => file[key] !== undefined && file[key] !== environment[key],
+		);
+		if (conflicting.length) {
+			const expected = expectedHosts(parseApprovedTargets(targets, selected).development);
+			const details = conflicting.map(
+				(key) =>
+					`${key}: expected development host ${expected[key]}; shell host ${connectionHostname(environment[key])}; ${fileName} host ${connectionHostname(file[key])}.`,
+			);
+			throw new NeonEnvironmentError(
+				`Injected development connections conflict with ${fileName}. ${details.join(' ')} Unset both shell URLs to use ${fileName}.`,
+			);
+		}
+	}
+	try {
+		return validateNeonEnvironment(
+			selected,
+			{ ...file, ...environment, NODE_ENV: selected },
+			targets,
+		);
+	} catch (error) {
+		if (!(error instanceof NeonEnvironmentError)) throw error;
+		const source = hasInjectedUrl ? 'injected environment variables' : fileName;
+		throw new NeonEnvironmentError(`${error.message} Connection URL source: ${source}.`, {
+			cause: error,
+		});
+	}
 }
