@@ -63,6 +63,8 @@ describe('public package exports', () => {
 				'OrganizationCatalogItem',
 				'OrganizationBusinessAuditEvent',
 				'OrganizationStockBalance',
+				'OrganizationStockExpiryAllocation',
+				'OrganizationStockExpiryBalance',
 				'OrganizationStockMovement',
 				'OrganizationTeamInvitation',
 				'TeamPhotoCleanup',
