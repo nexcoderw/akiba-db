@@ -405,6 +405,8 @@ model OrganizationStockMovement {
 
   @@id([organizationId, id], map: "organization_stock_movements_pkey")
   @@index([organizationId, productId, occurredAt(sort: Desc), id(sort: Desc)], map: "organization_stock_movements_product_idx")
+  @@index([organizationId, productId, sourceBranchId, occurredAt], map: "organization_stock_movements_source_time_idx")
+  @@index([organizationId, productId, destinationBranchId, occurredAt], map: "organization_stock_movements_destination_time_idx")
   @@map("organization_stock_movements")
 }
 
